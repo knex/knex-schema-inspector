@@ -166,10 +166,9 @@ export default class CockroachDB implements SchemaInspector {
    */
   async columns(table?: string) {
     const query = this.knex
-      .select<{ table_name: string; column_name: string }[]>(
-        'table_name',
-        'column_name'
-      )
+      .select<
+        { table_name: string; column_name: string }[]
+      >('table_name', 'column_name')
       .from('information_schema.columns')
       .whereIn('table_schema', this.explodedSchema);
 
@@ -345,15 +344,21 @@ export default class CockroachDB implements SchemaInspector {
   /**
    * Get the primary key column for the given table
    */
-  async primary(table: string): Promise<string> {
+  async primary(table: string) {
     const result = await this.knex
       .select('information_schema.key_column_usage.column_name')
       .from('information_schema.key_column_usage')
-      .leftJoin(
-        'information_schema.table_constraints',
-        'information_schema.table_constraints.constraint_name',
-        'information_schema.key_column_usage.constraint_name'
-      )
+      .leftJoin('information_schema.table_constraints', function () {
+        this.on(
+          'information_schema.table_constraints.constraint_name',
+          '=',
+          'information_schema.key_column_usage.constraint_name'
+        ).andOn(
+          'information_schema.table_constraints.table_name',
+          '=',
+          'information_schema.key_column_usage.table_name'
+        );
+      })
       .whereIn(
         'information_schema.table_constraints.table_schema',
         this.explodedSchema
@@ -361,10 +366,13 @@ export default class CockroachDB implements SchemaInspector {
       .andWhere({
         'information_schema.table_constraints.constraint_type': 'PRIMARY KEY',
         'information_schema.table_constraints.table_name': table,
-      })
-      .first();
+      });
 
-    return result ? result.column_name : null;
+    return result.length > 0
+      ? result.length === 1
+        ? (result[0].column_name as string)
+        : (result.map((r) => r.column_name) as string[])
+      : null;
   }
 
   // Foreign Keys

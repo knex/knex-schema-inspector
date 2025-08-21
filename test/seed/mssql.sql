@@ -39,3 +39,13 @@ create table page_visits (
 );
 
 GO
+
+-- One table with combined primary keys in MSSQL
+create table detailed_page_visits (
+  domain varchar(100) not null,
+  request_path varchar(100) not null,
+  user_agent varchar(200),
+  primary key (domain, request_path)
+);
+
+GO

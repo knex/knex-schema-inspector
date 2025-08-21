@@ -162,10 +162,9 @@ export default class MySQL implements SchemaInspector {
    */
   async columns(table?: string) {
     const query = this.knex
-      .select<{ TABLE_NAME: string; COLUMN_NAME: string }[]>(
-        'TABLE_NAME',
-        'COLUMN_NAME'
-      )
+      .select<
+        { TABLE_NAME: string; COLUMN_NAME: string }[]
+      >('TABLE_NAME', 'COLUMN_NAME')
       .from('INFORMATION_SCHEMA.COLUMNS')
       .where({ TABLE_SCHEMA: this.knex.client.database() });
 
@@ -279,7 +278,13 @@ export default class MySQL implements SchemaInspector {
     );
 
     if (results && results.length && results[0].length) {
-      return results[0][0]['Column_name'] as string;
+      if (results[0].length === 1) {
+        return results[0][0]['Column_name'] as string;
+      }
+
+      return results[0].map(
+        (row: any): string => row['Column_name']
+      ) as string[];
     }
 
     return null;

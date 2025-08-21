@@ -188,10 +188,9 @@ export default class MSSQL implements SchemaInspector {
    */
   async columns(table?: string) {
     const query = this.knex
-      .select<{ TABLE_NAME: string; COLUMN_NAME: string }[]>(
-        'TABLE_NAME',
-        'COLUMN_NAME'
-      )
+      .select<
+        { TABLE_NAME: string; COLUMN_NAME: string }[]
+      >('TABLE_NAME', 'COLUMN_NAME')
       .from('INFORMATION_SCHEMA.COLUMNS')
       .where({
         TABLE_CATALOG: this.knex.client.database(),
@@ -338,8 +337,13 @@ export default class MSSQL implements SchemaInspector {
       [table, this.schema]
     );
 
-    const columnName = results.length > 0 ? results[0]['Column_Name'] : null;
-    return columnName as string;
+    const columnName =
+      results.length > 0
+        ? results.length === 1
+          ? (results[0]['Column_Name'] as string)
+          : (results.map((row: any) => row['Column_Name']) as string[])
+        : null;
+    return columnName;
   }
 
   // Foreign Keys

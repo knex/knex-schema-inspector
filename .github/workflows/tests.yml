@@ -1,6 +1,6 @@
 name: Tests
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 defaults:
   run:
@@ -12,32 +12,52 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [14.x]
-
-    env:
-      LD_LIBRARY_PATH: /opt/oracle/instantclient_21_1
+        node-version: [20, 22]
 
     steps:
-      - uses: actions/checkout@v2
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      - name: Install Oracle client
-        run: |
-          sudo apt install unzip
-          wget -q https://download.oracle.com/otn_software/linux/instantclient/211000/instantclient-basiclite-linux.x64-21.1.0.0.0.zip
-          sudo mkdir -p /opt/oracle
-          sudo unzip -qo instantclient-basiclite-linux.x64-21.1.0.0.0.zip -d /opt/oracle
+      - name: init apt
+        run: sudo apt update
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
 
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
+          cache: 'pnpm'
 
-      - run: docker-compose up -d
+      - name: Starting DB services under docker
+        run: docker compose --file 'docker/docker-compose.yml' up -d
 
-      - run: npm ci
+      - name: Install dependencies
+        run: pnpm install
 
-      - run: "while ! docker-compose logs mysql | grep -q 'mysqld: ready for connections.'; do sleep 2; done"
-      - run: "while ! docker-compose logs postgres | grep -q 'database system is ready to accept connections'; do sleep 2; done"
-      - run: "while ! docker-compose logs mssql | grep -q 'SQL Server is now ready for client connections'; do sleep 2; done"
+      - name: Fix sqlite pnpm bug
+        run: |
+          pnpm install sqlite3 better-sqlite3
+          cd node_modules/sqlite3; pnpm rebuild
+          cd ../better-sqlite3; pnpm rebuild
 
-      - run: npm test
+      - name: Wait for mysql DB services to be ready
+        run: |
+          while ! docker compose --file 'docker/docker-compose.yml' logs mysql | grep -q 'mysqld: ready for connections.'; do sleep 2; done
+
+      - name: Wait for postgres DB services to be ready
+        run: |
+          while ! docker compose --file 'docker/docker-compose.yml' logs postgres | grep -q 'database system is ready to accept connections'; do sleep 2; done
+
+      - name: Wait for mssql DB services to be ready
+        run: |
+          while ! docker compose --file 'docker/docker-compose.yml' logs mssql | grep -q 'SQL Server is now ready for client connections'; do sleep 2; done
+
+      - name: Run tests
+        run: pnpm test
+
+      - name: Stop DB services
+        run: docker compose --file 'docker/docker-compose.yml' down
